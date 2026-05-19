@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Premium Hero Background</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<!--
+  =============================================================
+  PREMIUM HERO SECTION BACKGROUND
+  =============================================================
+  Stack (bottom → top):
+    1. #0B0B0C solid base
+    2. CSS radial-gradient ambient glow (cyan + blue + violet)
+    3. Canvas network/mesh grid (JS-drawn, no external assets)
+    4. [YOUR CONTENT HERE] — drop inside .hero-content
+
+  Performance: 100% code-based, zero image requests → LCP < 2.5s
+  Responsive: canvas auto-redraws on resize via debounced listener
+  =============================================================
+-->
+
+<body class="m-0 p--0 bg-black">
+
+  <!-- ================================================================
+       HERO SECTION
+  ================================================================ -->
+  <section
+    id="hero"
+    class="relative min-h-screen w-full overflow-hidden flex items-center justify-center"
+  >
+
+    <!-- LAYER 1 ─ Base background color -->
+    <div
+      class="absolute inset-0"
+      style="background-color: #0B0B0C;"
+      aria-hidden="true"
+    ></div>
+
+    <!-- LAYER 2 ─ Ambient radial glow
+         Three overlapping gradients create a sense of depth:
+           • Cyan   — top-center  (primary light source)
+           • Blue   — right-center (secondary bounce)
+           • Violet — bottom-left  (tertiary fill)
+    -->
+    <div
+      class="absolute inset-0 pointer-events-none"
+      aria-hidden="true"
+      style="
+        background:
+          radial-gradient(ellipse 90% 55% at 50% -5%,  rgba(0, 210, 210, 0.08) 0%, transparent 65%),
+          radial-gradient(ellipse 55% 45% at 85% 35%,  rgba(20, 90,  255, 0.05) 0%, transparent 60%),
+          radial-gradient(ellipse 50% 40% at 15% 75%,  rgba(80, 0,   180, 0.04) 0%, transparent 55%);
+      "
+    ></div>
+
+    <!-- LAYER 3 ─ Network / Mesh Grid (Canvas) -->
+    <canvas
+      id="networkCanvas"
+      class="absolute inset-0 w-full h-full pointer-events-none"
+      aria-hidden="true"
+    ></canvas>
+
+    <!-- ================================================================
+         ▼▼▼  PASTE YOUR TYPOGRAPHY AND CONTENT HERE  ▼▼▼
+    ================================================================ -->
+    <div class="hero-content relative z-10 w-full px-6 md:px-12 lg:px-24">
+      <!-- Example placeholder — replace freely: -->
+      <!--
+        <h1 class="text-5xl font-bold text-white">Your Headline</h1>
+        <p  class="mt-4 text-lg text-slate-400">Your sub-copy here.</p>
+      -->
+    </div>
+    <!-- ================================================================
+         ▲▲▲  END CONTENT AREA  ▲▲▲
+    ================================================================ -->
+
+  </section><!-- end #hero -->
+
+
+  <!-- ================================================================
+       NETWORK GRID — lightweight canvas renderer
+       No dependencies, no external files, ~60 lines of vanilla JS.
+  ================================================================ -->
+  <script>
+  (function () {
+    'use strict';
+
+    const canvas = document.getElementById('networkCanvas');
+    const ctx    = canvas.getContext('2d');
+
+    /* ── Tuning knobs ───────────────────────────────────────────────
+       Adjust these values to taste without touching the render logic.
+    ─────────────────────────────────────────────────────────────── */
+    const CFG = {
+      nodeCount      : 90,     // total nodes scattered across viewport
+      connectDist    : 190,    // px — max distance to draw a link
+      lineOpacity    : 0.10,   // max opacity for connection lines
+      nodeOpacity    : 0.20,   // base node dot opacity
+      nodeRadius     : 1.4,    // base dot radius (px)
+      accentRatio    : 0.12,   // fraction of nodes that are brighter accent dots
+      accentRadius   : 2.4,    // radius for accent dots
+      accentOpacity  : 0.38,   // opacity for accent dots
+      lineWidth      : 0.55,   // stroke width for connection lines
+      /* Color channels (R, G, B) */
+      lineRGB        : '80, 220, 220',   // faint cyan lines
+      nodeRGB        : '140, 225, 225',  // regular node color
+      accentRGB      : '0,  215, 215',   // bright accent node color
+    };
+
+    let nodes = [];
+
+    /* ── Helpers ─────────────────────────────────────────────────── */
+
+    function rand(max) { return Math.random() * max; }
+
+    /**
+     * Scatter nodes randomly across the canvas logical area.
+     * Called on every resize so the grid always fills the viewport.
+     */
+    function scatter(w, h) {
+      nodes = Array.from({ length: CFG.nodeCount }, () => ({
+        x      : rand(w),
+        y      : rand(h),
+        accent : Math.random() < CFG.accentRatio,
+      }));
+    }
+
+    /**
+     * Paint one frame — connection lines first, then dots on top.
+     * Opacity of each line fades linearly from max → 0 over connectDist.
+     */
+    function paint(w, h) {
+      ctx.clearRect(0, 0, w, h);
+
+      /* Connection lines */
+      for (let i = 0; i < nodes.length; i++) {
+        const a = nodes[i];
+        for (let j = i + 1; j < nodes.length; j++) {
+          const b    = nodes[j];
+          const dx   = a.x - b.x;
+          const dy   = a.y - b.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+
+          if (dist >= CFG.connectDist) continue;
+
+          const alpha = CFG.lineOpacity * (1 - dist / CFG.connectDist);
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.strokeStyle = `rgba(${CFG.lineRGB}, ${alpha.toFixed(3)})`;
+          ctx.lineWidth   = CFG.lineWidth;
+          ctx.stroke();
+        }
+      }
+
+      /* Dots */
+      for (const n of nodes) {
+        ctx.beginPath();
+        if (n.accent) {
+          ctx.arc(n.x, n.y, CFG.accentRadius, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${CFG.accentRGB}, ${CFG.accentOpacity})`;
+        } else {
+          ctx.arc(n.x, n.y, CFG.nodeRadius, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${CFG.nodeRGB}, ${CFG.nodeOpacity})`;
+        }
+        ctx.fill();
+      }
+    }
+
+    /* ── Resize handler ──────────────────────────────────────────── */
+
+    function resize() {
+      const dpr = window.devicePixelRatio || 1;
+      const w   = canvas.clientWidth;
+      const h   = canvas.clientHeight;
+
+      /* HiDPI — physical pixels = logical × dpr */
+      canvas.width  = w * dpr;
+      canvas.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      scatter(w, h);
+      paint(w, h);
+    }
+
+    /* Debounce resize to avoid thrashing on continuous drag */
+    let resizeTimer;
+    window.addEventListener('resize', function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(resize, 100);
+    });
+
+    /* Initial render once DOM layout is settled */
+    resize();
+
+  }());
+  </script>
+
+</body>
+</html>
